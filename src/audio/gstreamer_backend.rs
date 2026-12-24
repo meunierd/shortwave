@@ -73,6 +73,7 @@ pub struct GstreamerBackend {
     recorderbin: Arc<Mutex<Option<Bin>>>,
     current_title: Arc<Mutex<String>>,
     buffering_state: Arc<Mutex<BufferingState>>,
+    icy_encoding: Arc<Mutex<Option<String>>>,
     bus_watch_guard: OnceCell<gstreamer::bus::BusWatchGuard>,
     sender: Sender<GstreamerChange>,
 }
@@ -100,11 +101,14 @@ impl GstreamerBackend {
         // Buffering state
         let buffering_state = Arc::new(Mutex::new(BufferingState::default()));
 
+        let icy_encoding = Arc::new(Mutex::new(None));
+
         let mut gstreamer_backend = Self {
             pipeline,
             recorderbin,
             current_title,
             buffering_state,
+            icy_encoding,
             bus_watch_guard: OnceCell::default(),
             sender: gst_sender,
         };
@@ -182,6 +186,22 @@ impl GstreamerBackend {
                 if new_pad_type.starts_with("audio/x-raw") {
                     // check if new_pad is audio
                     let _ = src_pad.link(&sink_pad);
+                }
+            }
+        ));
+
+        self.pipeline.connect_deep_element_added(clone!(
+            #[strong(rename_to = icy_encoding)]
+            self.icy_encoding,
+            move |_, _, element| {
+                if !element.has_property("icy-tag-encoding") {
+                    return;
+                }
+
+                let encoding = icy_encoding.lock().unwrap().clone();
+                if let Some(encoding) = encoding {
+                    debug!("Setting icy-tag-encoding to {encoding}");
+                    element.set_property("icy-tag-encoding", encoding);
                 }
             }
         ));
@@ -333,10 +353,13 @@ impl GstreamerBackend {
         }
     }
 
-    pub fn set_source_uri(&mut self, source: &str) {
+    pub fn set_source_uri(&mut self, source: &str, icy_encoding: Option<&str>) {
         debug!("Stop pipeline...");
         let _ = self.pipeline.set_state(State::Null);
         *self.current_title.lock().unwrap() = String::new();
+
+        *self.icy_encoding.lock().unwrap() =
+            icy_encoding.filter(|encoding| !encoding.is_empty()).map(String::from);
 
         debug!("Set new source URI...");
         let uridecodebin = self.pipeline.by_name("uridecodebin").unwrap();

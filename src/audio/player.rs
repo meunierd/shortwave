@@ -469,11 +469,10 @@ impl SwPlayer {
                 serde_json::to_string(&station.metadata()).unwrap_or_default(),
             );
 
-            imp.backend
-                .get()
-                .unwrap()
-                .borrow_mut()
-                .set_source_uri(url.as_ref());
+            imp.backend.get().unwrap().borrow_mut().set_source_uri(
+                url.as_ref(),
+                station.metadata().icy_encoding.as_deref(),
+            );
 
             // Cast messages are limited to 64 KiB, leave enough room for the other metadata
             let cover = StationCover::new(Some(station.clone()), media_controls::COVER_SIZE);

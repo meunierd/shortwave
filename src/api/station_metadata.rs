@@ -66,6 +66,8 @@ pub struct StationMetadata {
     pub geo_lat: Option<f32>,
     pub geo_long: Option<f32>,
     pub has_extended_info: bool,
+    #[serde(default)]
+    pub icy_encoding: Option<String>,
 }
 
 impl StationMetadata {
